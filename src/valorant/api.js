@@ -1,7 +1,8 @@
 import axios from 'axios';
 import { EmbedBuilder } from 'discord.js';
 import { logger } from '../utils/logger.js';
-import { ValorantAPI as UnofficialAPI } from 'unofficial-valorant-api';
+import pkg from 'unofficial-valorant-api';
+const { ValorantAPI: UnofficialAPI } = pkg;
 
 export class ValorantAPI {
     constructor() {

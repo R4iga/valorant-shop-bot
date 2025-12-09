@@ -1,5 +1,4 @@
-import { REST, Routes } from 'discord.js';
-import { SlashCommandBuilder } from '@discordjs/builders';
+import { REST, Routes, SlashCommandBuilder } from 'discord.js';
 import { logger } from '../utils/logger.js';
 
 export async function registerCommands(client) {

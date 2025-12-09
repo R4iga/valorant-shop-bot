@@ -1,6 +1,10 @@
 import fs from 'fs/promises';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import { logger } from './logger.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const CONFIG_FILE = path.join(process.cwd(), 'config.json');
 
@@ -27,13 +31,13 @@ const DEFAULT_CONFIG = {
 
 export function loadConfig() {
     try {
-        if (!require('fs').existsSync(CONFIG_FILE)) {
+        if (!fs.existsSync(CONFIG_FILE)) {
             logger.info('Config file not found, creating default config...');
             saveConfig(DEFAULT_CONFIG);
             return DEFAULT_CONFIG;
         }
         
-        const data = require('fs').readFileSync(CONFIG_FILE, 'utf8');
+        const data = fs.readFileSync(CONFIG_FILE, 'utf8');
         const config = JSON.parse(data);
         
         // Merge with defaults to ensure all properties exist
@@ -47,7 +51,7 @@ export function loadConfig() {
 
 export function saveConfig(config) {
     try {
-        require('fs').writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
+        fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
         logger.info('Configuration saved successfully');
         return true;
     } catch (error) {

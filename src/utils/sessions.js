@@ -1,6 +1,10 @@
 import fs from 'fs/promises';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import { logger } from './logger.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const SESSIONS_FILE = path.join(process.cwd(), 'data', 'sessions.json');
 
@@ -85,11 +89,11 @@ async function ensureDataDir() {
 
 function loadSessions() {
     try {
-        if (!require('fs').existsSync(SESSIONS_FILE)) {
+        if (!fs.existsSync(SESSIONS_FILE)) {
             return {};
         }
         
-        const data = require('fs').readFileSync(SESSIONS_FILE, 'utf8');
+        const data = fs.readFileSync(SESSIONS_FILE, 'utf8');
         return JSON.parse(data);
     } catch (error) {
         logger.error('Error loading sessions:', error);
@@ -100,7 +104,7 @@ function loadSessions() {
 function saveSessions(sessions) {
     try {
         ensureDataDir();
-        require('fs').writeFileSync(SESSIONS_FILE, JSON.stringify(sessions, null, 2));
+        fs.writeFileSync(SESSIONS_FILE, JSON.stringify(sessions, null, 2));
         return true;
     } catch (error) {
         logger.error('Error saving sessions:', error);
