@@ -1,12 +1,10 @@
 import axios from 'axios';
 import { EmbedBuilder } from 'discord.js';
 import { logger } from '../utils/logger.js';
-import pkg from 'unofficial-valorant-api';
-const { ValorantAPI: UnofficialAPI } = pkg;
+import { auth, store, inventory } from 'unofficial-valorant-api';
 
 export class ValorantAPI {
     constructor() {
-        this.api = new UnofficialAPI();
         this.skins = new Map();
         this.bundles = new Map();
     }
@@ -71,13 +69,13 @@ export class ValorantAPI {
     async authenticate(username, password) {
         try {
             // Use unofficial-valorant-api for authentication
-            const auth = await this.api.login(username, password);
+            const authData = await auth.login(username, password);
             
             return {
-                accessToken: auth.auth.accessToken,
-                entitlementsToken: auth.auth.entitlementsToken,
-                puuid: auth.auth.puuid,
-                region: auth.region || 'na'
+                accessToken: authData.auth.accessToken,
+                entitlementsToken: authData.auth.entitlementsToken,
+                puuid: authData.auth.puuid,
+                region: authData.region || 'na'
             };
         } catch (error) {
             logger.error('Authentication failed:', error);
@@ -94,7 +92,7 @@ export class ValorantAPI {
 
     async getShop(session) {
         try {
-            const shop = await this.api.getStore(session.accessToken, session.entitlementsToken, session.puuid, session.region);
+            const shop = await store.getStore(session.accessToken, session.entitlementsToken, session.puuid, session.region);
             return shop;
         } catch (error) {
             logger.error('Failed to get shop:', error);
@@ -104,7 +102,7 @@ export class ValorantAPI {
 
     async getBundles(session) {
         try {
-            const bundles = await this.api.getBundles(session.accessToken, session.entitlementsToken, session.region);
+            const bundles = await store.getBundles(session.accessToken, session.entitlementsToken, session.region);
             return bundles;
         } catch (error) {
             logger.error('Failed to get bundles:', error);
@@ -114,7 +112,7 @@ export class ValorantAPI {
 
     async getBalance(session) {
         try {
-            const balance = await this.api.getBalance(session.accessToken, session.entitlementsToken, session.puuid, session.region);
+            const balance = await inventory.getBalance(session.accessToken, session.entitlementsToken, session.puuid, session.region);
             return balance;
         } catch (error) {
             logger.error('Failed to get balance:', error);
