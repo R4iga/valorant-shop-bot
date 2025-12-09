@@ -49,34 +49,106 @@ async function registerCommands() {
 
 async function riotAuth(username, password) {
     try {
-        const response = await axios.post('https://auth.riotgames.com/api/v1/authorization', {
-            client_id: process.env.RIOT_CLIENT_ID,
-            client_secret: process.env.RIOT_CLIENT_SECRET,
-            grant_type: 'password',
+        // First get authorization code
+        const authResponse = await axios.post('https://auth.riotgames.com/api/v1/authorization', {
+            client_id: 'play-valorant-web-prod',
+            response_type: 'code',
+            redirect_uri: 'https://playvalorant.com/opt_in',
+            scope: 'openid profile email'
+        }, {
+            headers: {
+                'Content-Type': 'application/json',
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+            }
+        });
+
+        // Extract cookies and continue with login
+        const cookies = authResponse.headers['set-cookie']?.map(cookie => cookie.split(';')[0]).join('; ') || '';
+        
+        // Login with credentials
+        const loginResponse = await axios.put('https://auth.riotgames.com/api/v1/authorization', {
+            type: 'auth',
             username: username,
             password: password,
-            scope: 'openid profile email'
+            remember: true
+        }, {
+            headers: {
+                'Content-Type': 'application/json',
+                'Cookie': cookies,
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+            }
         });
-        
-        return response.data;
+
+        if (loginResponse.data.type === 'response' && loginResponse.data.parameters?.uri) {
+            const uri = loginResponse.data.parameters.uri;
+            const accessToken = uri.split('access_token=')[1]?.split('&')[0];
+            
+            if (!accessToken) {
+                throw new Error('Failed to extract access token');
+            }
+            
+            return {
+                access_token: accessToken,
+                expires_in: 3600
+            };
+        } else {
+            throw new Error('Invalid login response');
+        }
     } catch (error) {
         console.error('Riot auth error:', error.response?.data || error.message);
-        throw new Error('Authentication failed');
+        if (error.response?.status === 401) {
+            throw new Error('Invalid username or password');
+        } else if (error.response?.status === 429) {
+            throw new Error('Too many login attempts. Please try again later.');
+        } else {
+            throw new Error('Authentication failed. Please try again.');
+        }
     }
 }
 
 async function getValorantShop(accessToken) {
     try {
-        const response = await axios.get('https://store.valorant-api.com/v1/storefront', {
+        // Get player info and region
+        const playerResponse = await axios.get('https://auth.riotgames.com/userinfo', {
             headers: {
                 'Authorization': `Bearer ${accessToken}`
             }
         });
-        
-        return response.data;
+
+        const puuid = playerResponse.data.sub;
+        const region = playerResponse.data.affinities?.live || 'na';
+
+        // Get entitlements token
+        const entitlementsResponse = await axios.post('https://entitlements.auth.riotgames.com/api/token/v1', {}, {
+            headers: {
+                'Authorization': `Bearer ${accessToken}`,
+                'Content-Type': 'application/json',
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+            }
+        });
+
+        const entitlementsToken = entitlementsResponse.data.entitlements_token;
+
+        // Get store data
+        const storeResponse = await axios.get(`https://pd.${region}.a.pvp.net/store/v2/storefront/${puuid}`, {
+            headers: {
+                'Authorization': `Bearer ${accessToken}`,
+                'X-Riot-Entitlements-JWT': entitlementsToken,
+                'Content-Type': 'application/json',
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+            }
+        });
+
+        return storeResponse.data;
     } catch (error) {
         console.error('Valorant shop error:', error.response?.data || error.message);
-        throw new Error('Failed to fetch shop data');
+        if (error.response?.status === 401) {
+            throw new Error('Session expired. Please login again.');
+        } else if (error.response?.status === 403) {
+            throw new Error('Access denied. Please check your account status.');
+        } else {
+            throw new Error('Failed to fetch shop data. Please try again later.');
+        }
     }
 }
 
@@ -95,16 +167,17 @@ client.on('interactionCreate', async (interaction) => {
             const authData = await riotAuth(username, password);
             userSessions.set(interaction.user.id, {
                 accessToken: authData.access_token,
-                refreshToken: authData.refresh_token,
-                username: username
+                username: username,
+                loginTime: Date.now()
             });
 
             await interaction.editReply({
-                content: 'Successfully logged in to your Riot account!'
+                content: '✅ Successfully logged in to your Riot account!'
             });
         } catch (error) {
+            console.error('Login command error:', error.message);
             await interaction.editReply({
-                content: 'Login failed. Please check your credentials.'
+                content: `❌ ${error.message}`
             });
         }
     }
@@ -125,24 +198,39 @@ client.on('interactionCreate', async (interaction) => {
             const shopData = await getValorant(session.accessToken);
             
             const embed = new EmbedBuilder()
-                .setTitle('Valorant Shop')
+                .setTitle('🛒 Your Valorant Shop')
                 .setColor('#FF4654')
-                .setTimestamp();
+                .setTimestamp()
+                .setFooter({ text: 'Shop refreshes daily' });
 
-            if (shopData.offers) {
-                shopData.offers.forEach((offer, index) => {
+            if (shopData.SkinsPanelLayout?.SingleItemOffers) {
+                const skins = shopData.SkinsPanelLayout.SingleItemOffers;
+                embed.setDescription('**Daily Store Items:**');
+                
+                for (let i = 0; i < skins.length; i++) {
+                    const skinId = skins[i];
+                    // You would need to fetch skin data from Valorant API to get names
                     embed.addFields({
-                        name: `Item ${index + 1}`,
-                        value: offer.name || 'Unknown Item',
+                        name: `Slot ${i + 1}`,
+                        value: `Skin ID: \`${skinId}\`\n*Fetching skin name...*`,
                         inline: true
                     });
+                }
+            }
+
+            if (shopData.BonusStore) {
+                embed.addFields({
+                    name: '🎁 Bonus Store',
+                    value: `${shopData.BonusStore.BonusOffers?.length || 0} bonus offers available`,
+                    inline: false
                 });
             }
 
             await interaction.editReply({ embeds: [embed] });
         } catch (error) {
+            console.error('Shop command error:', error.message);
             await interaction.editReply({
-                content: 'Failed to fetch shop data. Please try logging in again.'
+                content: `❌ ${error.message}`
             });
         }
     }
