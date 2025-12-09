@@ -1,0 +1,20 @@
+{
+  "discord": {
+    "token": "",
+    "clientId": "",
+    "guildId": ""
+  },
+  "valorant": {
+    "region": "na",
+    "language": "en-US"
+  },
+  "features": {
+    "autoShopRefresh": true,
+    "skinAlerts": true,
+    "maxAccountsPerUser": 3
+  },
+  "server": {
+    "port": 3000,
+    "healthCheck": true
+  }
+}
